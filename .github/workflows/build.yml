@@ -1,0 +1,59 @@
+name: Windows-Setup bauen
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Abhängigkeiten
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+
+      - name: Tests
+        run: python -m pytest -q tests
+
+      - name: Programm bauen (PyInstaller)
+        run: >
+          pyinstaller --noconfirm --clean --windowed --name Urlaubsplaner
+          --icon icon.ico --add-data "icon.ico;."
+          --exclude-module tkinter
+          main.py
+
+      - name: Version bestimmen
+        id: ver
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V=$(python -c "import urlaubsplaner;print(urlaubsplaner.__version__)"); fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Setup bauen (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.ver.outputs.version }}" installer\urlaubsplaner.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Urlaubsplaner-Setup
+          path: dist/Urlaubsplaner-Setup-*.exe
+
+      - name: Release veröffentlichen
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Urlaubsplaner-Setup-*.exe
