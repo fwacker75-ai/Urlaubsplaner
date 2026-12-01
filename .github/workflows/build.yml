@@ -52,8 +52,12 @@ jobs:
           name: Urlaubsplaner-Setup
           path: dist/Urlaubsplaner-Setup-*.exe
 
+      # Jeder Build wird dauerhaft als Release gespeichert (Artifacts verfallen nach 90 Tagen).
       - name: Release veröffentlichen
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}-build{1}', steps.ver.outputs.version, github.run_number) }}
+          name: Urlaubsplaner ${{ steps.ver.outputs.version }} (Build ${{ github.run_number }})
+          target_commitish: ${{ github.sha }}
           files: dist/Urlaubsplaner-Setup-*.exe
+          make_latest: true
